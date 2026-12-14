@@ -79,15 +79,26 @@
           >
             <v-list-item-title>System Upgrades</v-list-item-title>
           </v-list-item>
-          <v-list-item
-            v-if="isSysadmin"
-            to="/customer-import"
-            prepend-icon="mdi-account-arrow-up"
-            :active="isActive('/customer-import')"
-            class="neomorphic-sidebar-item"
-          >
-            <v-list-item-title>Import Customers</v-list-item-title>
-          </v-list-item>
+          <v-list-group value="Operations">
+            <template #activator="{ props: groupProps }">
+              <v-list-item
+                v-bind="groupProps"
+                prepend-icon="mdi-briefcase-outline"
+                title="Operations"
+                class="neomorphic-sidebar-item"
+              />
+            </template>
+            <v-list-item
+              v-for="child in operationsItems"
+              :key="child.title"
+              :to="child.to"
+              :prepend-icon="child.icon"
+              :active="isActive(child.to)"
+              class="neomorphic-sidebar-item neomorphic-sidebar-child"
+            >
+              <v-list-item-title>{{ child.title }}</v-list-item-title>
+            </v-list-item>
+          </v-list-group>
         </v-list>
       </div>
     </v-navigation-drawer>
@@ -182,6 +193,15 @@ const reportsMenu = computed<MenuItem>(() => ({
     icon: report.icon,
   })),
 }))
+
+// Operations sits in the bottom section, under System Upgrades. Bulk SMS is
+// for admins; Import Customers stays sysadmin-only, like its route.
+const operationsItems = computed<MenuItem[]>(() => [
+  { title: 'Bulk SMS', to: '/bulk-sms', icon: 'mdi-message-text-outline' },
+  ...(isSysadmin.value
+    ? [{ title: 'Import Customers', to: '/customer-import', icon: 'mdi-account-arrow-up' }]
+    : []),
+])
 
 const menuItems = computed(() => {
   const items = [...allMenuItems]
