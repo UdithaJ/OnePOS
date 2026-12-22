@@ -67,6 +67,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/components/ExpenseCategories.vue'),
       },
       {
+        path: 'bulk-sms',
+        name: 'BulkSms',
+        meta: ADMIN_ONLY,
+        component: () => import('@/components/BulkSms.vue'),
+      },
+      {
         path: 'system-settings',
         name: 'SystemSettings',
         meta: ADMIN_ONLY,
