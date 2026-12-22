@@ -111,24 +111,32 @@
               <div class="stat"><div class="stat__value text-gray-600">{{ notSentCount }}</div><div class="stat__label">Not sent</div></div>
             </div>
 
-            <v-alert v-if="progress.stoppedReason" type="warning" variant="tonal" density="compact" class="mb-3 text-sm" style="flex: none;">
+            <v-alert v-if="progress.stoppedReason" type="warning" color="#b45309" variant="tonal" density="compact" class="mb-3 text-sm" style="flex: none;">
               Stopped: {{ progress.stoppedReason }}
             </v-alert>
 
             <div class="batch-list" style="flex: 1 1 auto; min-height: 0; overflow-y: auto;">
+              <!-- The batch label never shrinks; the error goes on its own
+                   wrapped line, readable without hover on the touch screen. -->
               <div
                 v-for="b in progress.batches"
                 :key="b.index"
-                class="flex items-center justify-between py-2 text-sm"
+                class="py-2 text-sm"
                 style="border-bottom: 1px solid #f1f5f9;"
               >
-                <div class="flex items-center gap-2 min-w-0">
-                  <v-progress-circular v-if="b.state === 'sending'" indeterminate size="16" width="2" color="#0f766e" />
-                  <v-icon v-else size="18" :color="stateIcon(b.state).color">{{ stateIcon(b.state).icon }}</v-icon>
-                  <span class="text-gray-800">Batch {{ b.index }}</span>
-                  <span class="text-gray-500">({{ b.size }})</span>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 whitespace-nowrap" style="flex: none;">
+                    <v-progress-circular v-if="b.state === 'sending'" indeterminate size="16" width="2" color="#0f766e" />
+                    <v-icon v-else size="18" :color="stateIcon(b.state).color">{{ stateIcon(b.state).icon }}</v-icon>
+                    <span class="text-gray-800">Batch {{ b.index }}</span>
+                    <span class="text-gray-500">({{ b.size }})</span>
+                  </div>
+                  <span class="text-gray-600 text-right" style="min-width: 0;">{{ batchText(b) }}</span>
                 </div>
-                <span class="text-gray-600 truncate ml-2" :title="b.error">{{ batchText(b) }}</span>
+                <div
+                  v-if="b.error && (b.state === 'failed' || b.state === 'done')"
+                  class="batch-error mt-1 text-xs text-red-600"
+                >{{ b.error }}</div>
               </div>
             </div>
           </template>
@@ -141,12 +149,20 @@
             style="text-transform: none;"
             @click="stopRequested = true"
           >{{ stopRequested ? 'Stopping after this batch…' : 'Stop' }}</v-btn>
-          <v-btn
-            v-else-if="progress"
-            variant="outlined"
-            style="text-transform: none;"
-            @click="progress = null"
-          >Clear</v-btn>
+          <template v-else-if="progress">
+            <v-btn
+              variant="outlined"
+              prepend-icon="mdi-file-excel-outline"
+              :disabled="notSent.length === 0"
+              style="text-transform: none;"
+              @click="exportNotSent"
+            >Export failed numbers ({{ notSent.length }})</v-btn>
+            <v-btn
+              variant="outlined"
+              style="text-transform: none;"
+              @click="progress = null"
+            >Clear</v-btn>
+          </template>
         </div>
       </v-card>
     </div>
@@ -193,6 +209,7 @@ import { useToast } from '@/composables/useToast'
 import { getAllCustomers } from '@/services/customerApiService'
 import {
   SMS_BATCH_SIZE,
+  notSentRows,
   sendBulkSmsInBatches,
   type BatchProgress,
   type BatchState,
@@ -248,7 +265,7 @@ const notSentCount = computed(() =>
 )
 const progressColor = computed(() => {
   if (!progress.value) return '#0f766e'
-  if (progress.value.stoppedReason) return 'warning'
+  if (progress.value.stoppedReason) return '#d97706'
   return '#0f766e'
 })
 const statusText = computed(() => {
@@ -262,12 +279,14 @@ const statusText = computed(() => {
   return p.failed ? 'Finished with errors' : 'Finished'
 })
 
+// Hex colours, not Vuetify colour names: the theme is set up with
+// `utilities: false`, so names like 'error' or 'warning' render uncoloured.
 function stateIcon(state: BatchState) {
   switch (state) {
     case 'done': return { icon: 'mdi-check-circle', color: '#0f766e' }
-    case 'failed': return { icon: 'mdi-alert-circle', color: 'error' }
-    case 'not-sent': return { icon: 'mdi-minus-circle-outline', color: 'grey' }
-    default: return { icon: 'mdi-circle-outline', color: 'grey-lighten-1' }
+    case 'failed': return { icon: 'mdi-alert-circle', color: '#dc2626' }
+    case 'not-sent': return { icon: 'mdi-minus-circle-outline', color: '#9ca3af' }
+    default: return { icon: 'mdi-circle-outline', color: '#d1d5db' }
   }
 }
 
@@ -276,13 +295,45 @@ function batchText(b: BatchProgress) {
     case 'pending': return 'Waiting'
     case 'sending': return 'Sending…'
     case 'not-sent': return 'Not sent'
-    case 'failed': return b.error || 'Failed'
+    case 'failed': return 'Failed'
     case 'done': {
       const parts = [`${b.sent} sent`]
       if (b.failed) parts.push(`${b.failed} failed`)
       if (b.skipped) parts.push(`${b.skipped} invalid`)
       return parts.join(', ')
     }
+  }
+}
+
+// Customers the SMS did not go to (invalid number, failed, not sent), for the
+// export. Kept off the page on purpose; it is only downloaded.
+const notSent = computed(() =>
+  progress.value && !running.value
+    ? notSentRows(progress.value, new Map(customers.value.map(c => [c._id, c])))
+    : [],
+)
+
+async function exportNotSent() {
+  try {
+    const mod = await import('xlsx')
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const XLSX: any = mod && (mod as any).default ? (mod as any).default : mod
+    const rows = [
+      ['Batch', 'Customer', 'Mobile number', 'Status', 'Reason'],
+      // Numbers stay text, so Excel keeps the leading 0.
+      ...notSent.value.map(r => [r.batch, r.customer, r.mobile, r.status, r.reason]),
+    ]
+    const ws = XLSX.utils.aoa_to_sheet(rows)
+    ws['!cols'] = [{ wch: 7 }, { wch: 28 }, { wch: 15 }, { wch: 15 }, { wch: 60 }]
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'Not sent')
+    const d = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`
+    XLSX.writeFile(wb, `bulk-sms-not-sent-${stamp}.xlsx`)
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+  } catch {
+    showToast('Could not export the failed numbers', 'error')
   }
 }
 
@@ -345,6 +396,10 @@ onMounted(loadCustomers)
   flex-direction: column;
   height: calc(100vh - var(--v-layout-top, 64px) - var(--osk-h, 0px));
   box-sizing: border-box;
+}
+.batch-error {
+  padding-left: 26px; /* line up under "Batch", past the icon */
+  overflow-wrap: anywhere;
 }
 .stat {
   border: 1px solid #e5e7eb;

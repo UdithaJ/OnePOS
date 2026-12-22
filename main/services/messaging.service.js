@@ -205,6 +205,12 @@ async function sendBulkSms({ message, customerIds }) {
   console.log(`[SMS] Bulk send to ${recipients.length} recipient(s) in ${batches.length} batch(es)`);
 
   const batchResults = [];
+  // Every recipient that did not go out, with why, for the page's export:
+  // { to, status, code }.
+  const notSent = [];
+  const markNotSent = (numbers, { status = null, code } = {}) => {
+    for (const n of numbers) notSent.push({ to: n, status, code: code || 'not_sent' });
+  };
   let sent = 0;
   let stopError = null;
 
@@ -212,6 +218,7 @@ async function sendBulkSms({ message, customerIds }) {
     const to = batches[i];
     if (stopError) {
       batchResults.push({ batch: i + 1, size: to.length, sent: 0, skippedDueTo: stopError.code });
+      markNotSent(to, stopError);
       continue;
     }
 
@@ -224,6 +231,16 @@ async function sendBulkSms({ message, customerIds }) {
       const batchSent = countSent(result.data);
       const campaign = result.data && result.data.data && result.data.data.campaign;
       sent += batchSent;
+      if (campaign && campaign.status === 'failed') {
+        markNotSent(to, { code: campaign.failure_reason || 'campaign_failed' });
+      } else {
+        const messages = (result.data && result.data.data && result.data.data.messages) || [];
+        for (const m of messages) {
+          if (m && m.status === 'failed' && m.to) {
+            notSent.push({ to: m.to, status: null, code: m.failure_reason || 'message_failed' });
+          }
+        }
+      }
       batchResults.push({
         batch: i + 1,
         size: to.length,
@@ -235,11 +252,12 @@ async function sendBulkSms({ message, customerIds }) {
     } else {
       console.error(`[SMS] Bulk batch ${i + 1}/${batches.length} failed:`, result.error);
       batchResults.push({ batch: i + 1, size: to.length, sent: 0, error: result.error });
+      markNotSent(to, result.error);
       if (result.error.status && FATAL_STATUSES.has(result.error.status)) stopError = result.error;
     }
   }
 
-  const response = { ...base, sent, failed: recipients.length - sent, batches: batchResults };
+  const response = { ...base, sent, failed: recipients.length - sent, notSent, batches: batchResults };
   if (stopError) response.error = stopError;
   return response;
 }

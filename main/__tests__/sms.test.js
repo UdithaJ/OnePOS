@@ -166,6 +166,47 @@ function reset(n) {
     assert.strictEqual(r.batches[0].failureReason, 'insufficient_balance');
   });
 
+  await test('notSent lists the failed batch and every batch stopped after it', async () => {
+    reset(250);
+    responder = (body, n) => {
+      if (n === 2) throw httpError(402, 'insufficient_balance');
+      return ok(body);
+    };
+    const r = await sendBulkSms({ message: 'Hi', customerIds: ['x'] });
+    assert.strictEqual(r.notSent.length, 150);
+    assert.ok(r.notSent.every((n) => n.status === 402 && n.code === 'insufficient_balance'));
+    assert.strictEqual(r.notSent[0].to, calls[1].body.to[0]);
+  });
+
+  await test('notSent lists only the messages Notify.lk marked failed', async () => {
+    reset(3);
+    responder = (body) => {
+      const res = ok(body);
+      res.data.data.messages[1].status = 'failed';
+      return res;
+    };
+    const r = await sendBulkSms({ message: 'Hi', customerIds: ['x'] });
+    assert.strictEqual(r.sent, 2);
+    assert.deepStrictEqual(r.notSent, [{ to: calls[0].body.to[1], status: null, code: 'message_failed' }]);
+  });
+
+  await test('notSent lists every number of a campaign that came back failed', async () => {
+    reset(3);
+    responder = () => ({
+      status: 201,
+      data: { data: { campaign: { id: 'cmp_x', status: 'failed', failure_reason: 'insufficient_balance' }, messages: [] } },
+    });
+    const r = await sendBulkSms({ message: 'Hi', customerIds: ['x'] });
+    assert.strictEqual(r.notSent.length, 3);
+    assert.ok(r.notSent.every((n) => n.code === 'insufficient_balance'));
+  });
+
+  await test('notSent is empty when everything is accepted', async () => {
+    reset(5);
+    const r = await sendBulkSms({ message: 'Hi', customerIds: ['x'] });
+    assert.deepStrictEqual(r.notSent, []);
+  });
+
   await test('without a token it logs and sends nothing', async () => {
     reset(3);
     delete process.env.NOTIFY_API_TOKEN;

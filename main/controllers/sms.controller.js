@@ -18,6 +18,7 @@ exports.sendBulk = async (req, res) => {
     const result = await messagingService.sendBulkSms({ message, customerIds });
     respond(res, result);
   } catch (err) {
+    console.error('[SMS] Bulk send failed:', err);
     res.status(500).json({ message: err.message });
   }
 };
