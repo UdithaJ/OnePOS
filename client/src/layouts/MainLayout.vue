@@ -209,8 +209,10 @@ const menuItems = computed(() => {
   return isAdmin.value ? items : items.filter(item => !item.adminOnly)
 })
 
+// A customer's profile lives under /customers, so keep Customers highlighted.
 function isActive(to?: string) {
-  return !!to && route.path === to
+  if (!to) return false
+  return route.path === to || (to === '/customers' && route.path.startsWith('/customers/'))
 }
 
 function handleLogout() {

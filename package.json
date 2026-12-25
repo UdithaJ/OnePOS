@@ -28,7 +28,8 @@
     "test:new-order-lookups": "node main/__tests__/new-order-lookups.test.js",
     "test:payment-cancelled-order": "node main/__tests__/payment-cancelled-order.test.js",
     "test:payment-exact-amount": "node main/__tests__/payment-exact-amount.test.js",
-    "test:sms": "node main/__tests__/sms.test.js"
+    "test:sms": "node main/__tests__/sms.test.js",
+    "test:customer-profile": "node main/__tests__/customer-profile.test.js"
   },
   "keywords": [],
   "author": "",

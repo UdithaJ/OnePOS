@@ -20,6 +20,7 @@
       @update:options="handleOptions"
     >
       <template #actions="{ item }">
+        <v-btn icon="mdi-account-details" size="small" class="mr-2" title="View profile" @click="onViewCustomer(item)" />
         <v-btn icon="mdi-pencil" size="small" class="mr-2" @click="onEditCustomer(item)" />
         <v-btn icon="mdi-delete" size="small" color="error" @click="onDeleteCustomer(item)" />
       </template>
@@ -285,6 +286,10 @@ async function verifyOtpAndCreate() {
   } catch (err) {
     showToast((err as any)?.response?.data?.message || 'Incorrect or expired OTP. Please try again.', 'error')
   }
+}
+
+function onViewCustomer(customer: any) {
+  router.push({ name: 'CustomerProfile', params: { id: customer._id } })
 }
 
 function onDeleteCustomer(customer: any) {

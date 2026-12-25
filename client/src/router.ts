@@ -37,6 +37,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/components/Customers.vue'),
       },
       {
+        path: 'customers/:id',
+        name: 'CustomerProfile',
+        meta: ADMIN_ONLY,
+        component: () => import('@/components/CustomerProfile.vue'),
+      },
+      {
         path: 'system-upgrades',
         name: 'SystemUpgrades',
         meta: SYSADMIN_ONLY,
