@@ -17,6 +17,9 @@ router.post('/send-otp', otpController.sendOtp);
 // Verify OTP and create customer
 router.post('/verify-otp', otpController.verifyOtp);
 
+// A customer's profile: figures plus order and payment history
+router.get('/:id/profile', customerController.getCustomerProfile);
+
 // Get one customer
 router.get('/:id', customerController.getCustomerById);
 

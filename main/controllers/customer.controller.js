@@ -1,5 +1,6 @@
 
 const customerService = require('../services/customer.service');
+const customerProfileService = require('../services/customerProfile.service');
 
 // Get all customers
 exports.getAllCustomers = async (req, res) => {
@@ -22,7 +23,17 @@ exports.getCustomerById = async (req, res) => {
   }
 };
 
-// Create a customer
+// A customer's profile: details, headline figures, order and payment history
+exports.getCustomerProfile = async (req, res) => {
+  try {
+    const profile = await customerProfileService.getCustomerProfile(req.params.id);
+    res.json(profile);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+};
+
+// Paginated customers
 exports.getCustomersPaginated = async (req, res) => {
   try {
     const result = await customerService.getCustomersPaginated(req.query);
